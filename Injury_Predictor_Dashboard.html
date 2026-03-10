@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Football Injury Prediction Engine</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;600;700&family=IBM+Plex+Sans:wght@300;400;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0D1117;
+      --card:      #161B22;
+      --border:    #30363D;
+      --crimson:   #DC143C;
+      --emerald:   #10B981;
+      --amber:     #F59E0B;
+      --slate:     #8B949E;
+      --text:      #E6EDF3;
+      --text-dim:  #7D8590;
+      --grid:      #21262D;
+      --mono:      'IBM Plex Mono', monospace;
+      --sans:      'IBM Plex Sans', sans-serif;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      min-height: 100vh;
+      line-height: 1.6;
+    }
+
+    /* ── HEADER ── */
+    .header {
+      background: linear-gradient(135deg, #0D1117 0%, #1A0A0E 50%, #0D1117 100%);
+      border-bottom: 1px solid var(--border);
+      padding: 28px 40px 24px;
+      display: flex; align-items: center; justify-content: space-between;
+      position: relative; overflow: hidden;
+    }
+    .header::before {
+      content: '';
+      position: absolute; inset: 0;
+      background: radial-gradient(ellipse 60% 80% at 15% 50%, rgba(220,20,60,0.08), transparent);
+      pointer-events: none;
+    }
+    .header-left { display: flex; align-items: center; gap: 16px; }
+    .header-icon {
+      width: 52px; height: 52px; border-radius: 12px;
+      background: linear-gradient(135deg, #DC143C, #7F0021);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 24px; box-shadow: 0 0 20px rgba(220,20,60,0.35);
+    }
+    .header-title {
+      font-family: var(--mono); font-size: 22px; font-weight: 700;
+      letter-spacing: -0.5px; color: var(--text);
+    }
+    .header-sub {
+      font-family: var(--mono); font-size: 11px; color: var(--slate);
+      letter-spacing: 2px; text-transform: uppercase; margin-top: 2px;
+    }
+    .header-right { display: flex; align-items: center; gap: 12px; }
+    .model-badge {
+      background: rgba(220,20,60,0.12); border: 1px solid rgba(220,20,60,0.3);
+      color: var(--crimson); font-family: var(--mono); font-size: 11px;
+      padding: 6px 14px; border-radius: 6px; letter-spacing: 1px;
+    }
+    .week-badge {
+      background: rgba(16,185,129,0.12); border: 1px solid rgba(16,185,129,0.3);
+      color: var(--emerald); font-family: var(--mono); font-size: 11px;
+      padding: 6px 14px; border-radius: 6px; letter-spacing: 1px;
+    }
+
+    /* ── CONTENT WRAPPER ── */
+    .main { padding: 28px 40px; max-width: 1400px; margin: 0 auto; }
+
+    /* ── SECTION LABELS ── */
+    .section-label {
+      font-family: var(--mono); font-size: 10px; letter-spacing: 3px;
+      text-transform: uppercase; color: var(--slate);
+      margin-bottom: 14px; display: flex; align-items: center; gap: 10px;
+    }
+    .section-label::after {
+      content: ''; flex: 1; height: 1px; background: var(--border);
+    }
+
+    /* ── KPI GRID ── */
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(4,1fr); gap: 16px;
+      margin-bottom: 32px;
+    }
+    .kpi-card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 20px 22px;
+      position: relative; overflow: hidden;
+      transition: transform .2s, border-color .2s;
+    }
+    .kpi-card:hover { transform: translateY(-2px); border-color: var(--slate); }
+    .kpi-card::before {
+      content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+      border-radius: 12px 12px 0 0;
+    }
+    .kpi-card.danger::before  { background: var(--crimson); }
+    .kpi-card.warning::before { background: var(--amber); }
+    .kpi-card.safe::before    { background: var(--emerald); }
+    .kpi-card.info::before    { background: #58A6FF; }
+    .kpi-label {
+      font-family: var(--mono); font-size: 10px; letter-spacing: 2px;
+      text-transform: uppercase; color: var(--slate); margin-bottom: 8px;
+    }
+    .kpi-value {
+      font-family: var(--mono); font-size: 34px; font-weight: 700;
+      line-height: 1; margin-bottom: 4px;
+    }
+    .kpi-card.danger  .kpi-value { color: var(--crimson); }
+    .kpi-card.warning .kpi-value { color: var(--amber); }
+    .kpi-card.safe    .kpi-value { color: var(--emerald); }
+    .kpi-card.info    .kpi-value { color: #58A6FF; }
+    .kpi-sub {
+      font-size: 12px; color: var(--text-dim);
+    }
+
+    /* ── PLOT CARDS ── */
+    .plot-row {
+      display: grid; gap: 20px; margin-bottom: 24px;
+    }
+    .plot-row-2 { grid-template-columns: 1fr 1fr; }
+    .plot-row-1 { grid-template-columns: 1fr; }
+
+    .plot-card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 14px; overflow: hidden;
+    }
+    .plot-card-header {
+      padding: 14px 20px 0; border-bottom: 1px solid var(--border);
+      background: rgba(0,0,0,0.2);
+    }
+    .plot-card-title {
+      font-family: var(--mono); font-size: 12px; color: var(--text-dim);
+      text-transform: uppercase; letter-spacing: 1.5px; padding-bottom: 12px;
+    }
+    .plot-card-body { padding: 4px; }
+
+    /* ── ALERT BANNER ── */
+    .alert-banner {
+      background: rgba(220,20,60,0.08);
+      border: 1px solid rgba(220,20,60,0.25);
+      border-left: 4px solid var(--crimson);
+      border-radius: 10px; padding: 14px 20px;
+      display: flex; align-items: center; gap: 14px;
+      margin-bottom: 24px; font-size: 13px; color: var(--text);
+    }
+    .alert-icon { font-size: 20px; }
+
+    /* ── TABLE ── */
+    .table-card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 14px; overflow: hidden; margin-bottom: 32px;
+    }
+    .table-header {
+      padding: 16px 24px; border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .table-title { font-family: var(--mono); font-size: 13px; color: var(--text); }
+    .table-count {
+      font-family: var(--mono); font-size: 11px; color: var(--slate);
+      background: var(--grid); padding: 4px 10px; border-radius: 20px;
+    }
+    table { width: 100%; border-collapse: collapse; }
+    thead tr { background: var(--grid); }
+    th {
+      padding: 10px 16px; font-family: var(--mono); font-size: 10px;
+      text-transform: uppercase; letter-spacing: 1.5px; color: var(--slate);
+      text-align: left; white-space: nowrap;
+    }
+    td {
+      padding: 11px 16px; font-size: 13px; border-bottom: 1px solid var(--grid);
+      white-space: nowrap;
+    }
+    tbody tr:hover { background: rgba(255,255,255,0.02); }
+    tbody tr:last-child td { border-bottom: none; }
+    .td-name { font-weight: 600; color: var(--text); }
+    .td-pos {
+      font-family: var(--mono); font-size: 11px; color: var(--slate);
+      background: var(--grid); padding: 2px 8px; border-radius: 4px; display: inline-block;
+    }
+
+    /* ── PROBABILITY BAR ── */
+    .prob-bar-wrap {
+      display: flex; align-items: center; gap: 10px; min-width: 140px;
+    }
+    .prob-bar {
+      height: 6px; border-radius: 3px; transition: width .4s ease;
+      min-width: 4px;
+    }
+    .prob-label { font-family: var(--mono); font-size: 12px; color: var(--text); }
+
+    /* ── BADGES ── */
+    .badge {
+      font-family: var(--mono); font-size: 10px; letter-spacing: 0.5px;
+      padding: 3px 10px; border-radius: 20px; font-weight: 600;
+    }
+    .badge-red   { background:rgba(220,20,60,0.15);  color:var(--crimson); border:1px solid rgba(220,20,60,0.3); }
+    .badge-amber { background:rgba(245,158,11,0.15); color:var(--amber);   border:1px solid rgba(245,158,11,0.3); }
+    .badge-green { background:rgba(16,185,129,0.15); color:var(--emerald); border:1px solid rgba(16,185,129,0.3); }
+
+    /* ── FOOTER ── */
+    .footer {
+      border-top: 1px solid var(--border); padding: 20px 40px;
+      display: flex; justify-content: space-between; align-items: center;
+      font-family: var(--mono); font-size: 11px; color: var(--text-dim);
+    }
+    .footer-dot { width:6px; height:6px; border-radius:50%; background:var(--crimson); display:inline-block; margin-right:8px; animation: pulse 2s infinite; }
+    @keyframes pulse { 0%,100% { opacity:1; } 50% { opacity:.3; } }
+
+    /* ── RESPONSIVE ── */
+    @media (max-width: 900px) {
+      .main { padding: 16px 16px; }
+      .kpi-grid { grid-template-columns: repeat(2,1fr); }
+      .plot-row-2 { grid-template-columns: 1fr; }
+      .header { padding: 20px 16px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ══ HEADER ══ -->
+<header class="header">
+  <div class="header-left">
+    <div class="header-icon">⚽</div>
+    <div>
+      <div class="header-title">INJURY PREDICTION ENGINE</div>
+      <div class="header-sub">Football Workload &amp; Medical Analytics Platform</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="model-badge">RandomForest · AUC 0.673</div>
+    <div class="week-badge">▶ WEEK 21 FORECAST</div>
+  </div>
+</header>
+
+<!-- ══ MAIN ══ -->
+<main class="main">
+
+  <!-- KPI CARDS -->
+  <div class="section-label">Squad Overview — Week 21 Risk Assessment</div>
+  <div class="kpi-grid">
+    <div class="kpi-card danger">
+      <div class="kpi-label">🔴 Red Zone Players</div>
+      <div class="kpi-value">0</div>
+      <div class="kpi-sub">Injury Prob ≥ 55%</div>
+    </div>
+    <div class="kpi-card warning">
+      <div class="kpi-label">🟡 Moderate Risk</div>
+      <div class="kpi-value">8</div>
+      <div class="kpi-sub">Injury Prob 30–54%</div>
+    </div>
+    <div class="kpi-card warning">
+      <div class="kpi-label">⚡ Squad Avg ACWR</div>
+      <div class="kpi-value">1.12</div>
+      <div class="kpi-sub">Within normal range</div>
+    </div>
+    <div class="kpi-card info">
+      <div class="kpi-label">🧠 Model AUC-ROC</div>
+      <div class="kpi-value">0.673</div>
+      <div class="kpi-sub">RF Classifier · 200 trees</div>
+    </div>
+  </div>
+
+  <!-- ALERT BANNER -->
+  <div class="alert-banner">
+    <span class="alert-icon">🚨</span>
+    <div>
+      <strong>Highest Risk Player: Finn Bergström</strong>
+      (RW) &nbsp;·&nbsp;
+      Injury Probability: <strong style="color:var(--crimson)">50.1%</strong>
+      &nbsp;·&nbsp; ACWR: <strong>1.17</strong>
+      &nbsp;·&nbsp; Fatigue: <strong>8.2/10</strong>
+      &nbsp;—&nbsp; <em>Recommend reduced training load and physiotherapy evaluation.</em>
+    </div>
+  </div>
+
+  <!-- SCATTER + GAUGE -->
+  <div class="section-label">Risk Mapping &amp; Player Monitoring</div>
+  <div class="plot-row plot-row-2" style="grid-template-columns:3fr 2fr;">
+    <div class="plot-card">
+      <div class="plot-card-header"><div class="plot-card-title">Risk Zone Scatter — ACWR vs Fatigue Index</div></div>
+      <div class="plot-card-body"><div>                            <div id="854b78b1-4687-430b-ae27-295ed364b857" class="plotly-graph-div" style="height:480px; width:100%;"></div>            <script type="text/javascript">                                    window.PLOTLYENV=window.PLOTLYENV || {};                                    if (document.getElementById("854b78b1-4687-430b-ae27-295ed364b857")) {                    Plotly.newPlot(                        "854b78b1-4687-430b-ae27-295ed364b857",                        [{"hovertemplate":"\u003cb\u003eFinn Bergström\u003c\u002fb\u003e\u003cbr\u003ePosition: RW\u003cbr\u003eACWR: 1.17\u003cbr\u003eFatigue: 8.2\u003cbr\u003eInjury Prob: \u003cb\u003e50.1%\u003c\u002fb\u003e\u003cextra\u003e\u003c\u002fextra\u003e","marker":{"color":"#F59E0B","line":{"color":"rgba(255,255,255,0.15)","width":1},"opacity":0.88,"size":17.018},"mode":"markers+text","showlegend":false,"text":["Finn"],"textfont":{"color":"#F59E0B","size":9},"textposition":"top center","x":[1.171],"y":[8.16],"type":"scatter"},{"hovertemplate":"\u003cb\u003eAndrei Constantin\u003c\u002fb\u003e\u003cbr\u003ePosition: RW\u003cbr\u003eACWR: 1.20\u003cbr\u003eFatigue: 4.7\u003cbr\u003eInjury Prob: \u003cb\u003e48.5%\u003c\u002fb\u003e\u003cextra\u003e\u003c\u002fextra\u003e","marker":{"color":"#F59E0B","line":{"color":"rgba(255,255,255,0.15)","width":1},"opacity":0.88,"size":16.73},"mode":"markers+text","showlegend":false,"text":["Andrei"],"textfont":{"color":"#F59E0B","size":9},"textposition":"top center","x":[1.195],"y":[4.71],"type":"scatter"},{"hovertemplate":"\u003cb\u003eJames Okafor\u003c\u002fb\u003e\u003cbr\u003ePosition: RB\u003cbr\u003eACWR: 1.19\u003cbr\u003eFatigue: 7.8\u003cbr\u003eInjury Prob: \u003cb\u003e41.0%\u003c\u002fb\u003e\u003cextra\u003e\u003c\u002fextra\u003e","marker":{"color":"#F59E0B","line":{"color":"rgba(255,255,255,0.15)","width":1},"opacity":0.88,"size":15.379999999999999},"mode":"markers+text","showlegend":false,"text":["James"],"textfont":{"color":"#F59E0B","size":9},"textposition":"top center","x":[1.189],"y":[7.82],"type":"scatter"},{"hovertemplate":"\u003cb\u003eSeun Abiodun\u003c\u002fb\u003e\u003cbr\u003ePosition: CAM\u003cbr\u003eACWR: 1.17\u003cbr\u003eFatigue: 6.3\u003cbr\u003eInjury Prob: \u003cb\u003e40.5%\u003c\u002fb\u003e\u003cextra\u003e\u003c\u002fextra\u003e","marker":{"color":"#F59E0B","line":{"color":"rgba(255,255,255,0.15)","width":1},"opacity":0.88,"size":15.290000000000001},"mode":"markers+text","showlegend":false,"text":["Seun"],"textfont":{"color":"#F59E0B","size":9},"textposition":"top center","x":[1.174],"y":[6.3],"type":"scatter"},{"hovertemplate":"\u003cb\u003eSøren Dalgaard\u003c\u002fb\u003e\u003cbr\u003ePosition: ST\u003cbr\u003eACWR: 1.16\u003cbr\u003eFatigue: 9.4\u003cbr\u003eInjury Prob: \u003cb\u003e34.6%\u003c\u002fb\u003e\u003cextra\u003e\u003c\u002fextra\u003e","marker":{"color":"#F59E0B","line":{"color":"rgba(255,255,255,0.15)","width":1},"opacity":0.88,"size":14.228000000000002},"mode":"markers+text","showlegend":false,"text":["Søren"],"textfont":{"color":"#F59E0B","size":9},"textposition":"top center","x":[1.161],"y":[9.41],"type":"scatter"},{"hovertemplate":"\u003cb\u003eCristian Moldovan\u003c\u002fb\u003e\u003cbr\u003ePosition: CM\u003cbr\u003eACWR: 1.18\u003cbr\u003eFatigue: 10.0\u003cbr\u003eInjury Prob: \u003cb\u003e34.2%\u003c\u002fb\u003e\u003cextra\u003e\u003c\u002fextra\u003e","marker":{"color":"#F59E0B","line":{"color":"rgba(255,255,255,0.15)","width":1},"opacity":0.88,"size":14.156},"mode":"markers+text","showlegend":false,"text":["Cristian"],"textfont":{"color":"#F59E0B","size":9},"textposition":"top center","x":[1.181],"y":[10.0],"type":"scatter"},{"hovertemplate":"\u003cb\u003eNiko Papadakis\u003c\u002fb\u003e\u003cbr\u003ePosition: CM\u003cbr\u003eACWR: 1.11\u003cbr\u003eFatigue: 6.0\u003cbr\u003eInjury Prob: \u003cb\u003e33.5%\u003c\u002fb\u003e\u003cextra\u003e\u003c\u002fextra\u003e","marker":{"color":"#F59E0B","line":{"color":"rgba(255,255,255,0.15)","width":1},"opacity":0.88,"size":14.030000000000001},"mode":"markers+text","showlegend":false,"text":["Niko"],"textfont":{"color":"#F59E0B","size":9},"textposition":"top center","x":[1.108],"y":[6.0],"type":"scatter"},{"hovertemplate":"\u003cb\u003eLiam Gallagher\u003c\u002fb\u003e\u003cbr\u003ePosition: ST\u003cbr\u003eACWR: 1.12\u003cbr\u003eFatigue: 7.1\u003cbr\u003eInjury Prob: \u003cb\u003e30.1%\u003c\u002fb\u003e\u003cextra\u003e\u003c\u002fextra\u003e","marker":{"color":"#F59E0B","line":{"color":"rgba(255,255,255,0.15)","width":1},"opacity":0.88,"size":13.418},"mode":"markers+text","showlegend":false,"text":["Liam"],"textfont":{"color":"#F59E0B","size":9},"textposition":"top center","x":[1.12],"y":[7.11],"type":"scatter"},{"hovertemplate":"\u003cb\u003eBakar Diop\u003c\u002fb\u003e\u003cbr\u003ePosition: RW\u003cbr\u003eACWR: 1.09\u003cbr\u003eFatigue: 8.8\u003cbr\u003eInjury Prob: \u003cb\u003e29.2%\u003c\u002fb\u003e\u003cextra\u003e\u003c\u002fextra\u003e","marker":{"color":"#10B981","line":{"color":"rgba(255,255,255,0.15)","width":1},"opacity":0.88,"size":13.256},"mode":"markers+text","showlegend":false,"text":["Bakar"],"textfont":{"color":"#10B981","size":9},"textposition":"top center","x":[1.087],"y":[8.76],"type":"scatter"},{"hovertemplate":"\u003cb\u003eAlexei Volkov\u003c\u002fb\u003e\u003cbr\u003ePosition: CM\u003cbr\u003eACWR: 1.11\u003cbr\u003eFatigue: 5.7\u003cbr\u003eInjury Prob: \u003cb\u003e27.8%\u003c\u002fb\u003e\u003cextra\u003e\u003c\u002fextra\u003e","marker":{"color":"#10B981","line":{"color":"rgba(255,255,255,0.15)","width":1},"opacity":0.88,"size":13.004000000000001},"mode":"markers+text","showlegend":false,"text":["Alexei"],"textfont":{"color":"#10B981","size":9},"textposition":"top center","x":[1.115],"y":[5.67],"type":"scatter"},{"hovertemplate":"\u003cb\u003eSamuel Mensah\u003c\u002fb\u003e\u003cbr\u003ePosition: CB\u003cbr\u003eACWR: 1.05\u003cbr\u003eFatigue: 7.1\u003cbr\u003eInjury Prob: \u003cb\u003e26.6%\u003c\u002fb\u003e\u003cextra\u003e\u003c\u002fextra\u003e","marker":{"color":"#10B981","line":{"color":"rgba(255,255,255,0.15)","width":1},"opacity":0.88,"size":12.788},"mode":"markers+text","showlegend":false,"text":["Samuel"],"textfont":{"color":"#10B981","size":9},"textposition":"top center","x":[1.054],"y":[7.07],"type":"scatter"},{"hovertemplate":"\u003cb\u003eIvan Petrov\u003c\u002fb\u003e\u003cbr\u003ePosition: LB\u003cbr\u003eACWR: 1.10\u003cbr\u003eFatigue: 6.0\u003cbr\u003eInjury Prob: \u003cb\u003e26.5%\u003c\u002fb\u003e\u003cextra\u003e\u003c\u002fextra\u003e","marker":{"color":"#10B981","line":{"color":"rgba(255,255,255,0.15)","width":1},"opacity":0.88,"size":12.77},"mode":"markers+text","showlegend":false,"text":["Ivan"],"textfont":{"color":"#10B981","size":9},"textposition":"top center","x":[1.104],"y":[5.95],"type":"scatter"},{"hovertemplate":"\u003cb\u003eTakeshi Mori\u003c\u002fb\u003e\u003cbr\u003ePosition: LW\u003cbr\u003eACWR: 1.13\u003cbr\u003eFatigue: 8.0\u003cbr\u003eInjury Prob: \u003cb\u003e26.3%\u003c\u002fb\u003e\u003cextra\u003e\u003c\u002fextra\u003e","marker":{"color":"#10B981","line":{"color":"rgba(255,255,255,0.15)","width":1},"opacity":0.88,"size":12.734},"mode":"markers+text","showlegend":false,"text":["Takeshi"],"textfont":{"color":"#10B981","size":9},"textposition":"top center","x":[1.128],"y":[8.04],"type":"scatter"},{"hovertemplate":"\u003cb\u003eJán Kováč\u003c\u002fb\u003e\u003cbr\u003ePosition: CM\u003cbr\u003eACWR: 1.10\u003cbr\u003eFatigue: 7.8\u003cbr\u003eInjury Prob: \u003cb\u003e24.3%\u003c\u002fb\u003e\u003cextra\u003e\u003c\u002fextra\u003e","marker":{"color":"#10B981","line":{"color":"rgba(255,255,255,0.15)","width":1},"opacity":0.88,"size":12.373999999999999},"mode":"markers+text","showlegend":false,"text":["Ján"],"textfont":{"color":"#10B981","size":9},"textposition":"top center","x":[1.101],"y":[7.84],"type":"scatter"},{"hovertemplate":"\u003cb\u003eCarlos Vega\u003c\u002fb\u003e\u003cbr\u003ePosition: CB\u003cbr\u003eACWR: 1.15\u003cbr\u003eFatigue: 9.2\u003cbr\u003eInjury Prob: \u003cb\u003e22.6%\u003c\u002fb\u003e\u003cextra\u003e\u003c\u002fextra\u003e","marker":{"color":"#10B981","line":{"color":"rgba(255,255,255,0.15)","width":1},"opacity":0.88,"size":12.068000000000001},"mode":"markers+text","showlegend":false,"text":["Carlos"],"textfont":{"color":"#10B981","size":9},"textposition":"top center","x":[1.15],"y":[9.22],"type":"scatter"},{"hovertemplate":"\u003cb\u003eEmeka Obi\u003c\u002fb\u003e\u003cbr\u003ePosition: CB\u003cbr\u003eACWR: 1.10\u003cbr\u003eFatigue: 7.8\u003cbr\u003eInjury Prob: \u003cb\u003e22.1%\u003c\u002fb\u003e\u003cextra\u003e\u003c\u002fextra\u003e","marker":{"color":"#10B981","line":{"color":"rgba(255,255,255,0.15)","width":1},"opacity":0.88,"size":11.978},"mode":"markers+text","showlegend":false,"text":["Emeka"],"textfont":{"color":"#10B981","size":9},"textposition":"top center","x":[1.099],"y":[7.84],"type":"scatter"},{"hovertemplate":"\u003cb\u003ePierre Dubois\u003c\u002fb\u003e\u003cbr\u003ePosition: CDM\u003cbr\u003eACWR: 1.13\u003cbr\u003eFatigue: 9.9\u003cbr\u003eInjury Prob: \u003cb\u003e22.0%\u003c\u002fb\u003e\u003cextra\u003e\u003c\u002fextra\u003e","marker":{"color":"#10B981","line":{"color":"rgba(255,255,255,0.15)","width":1},"opacity":0.88,"size":11.96},"mode":"markers+text","showlegend":false,"text":["Pierre"],"textfont":{"color":"#10B981","size":9},"textposition":"top center","x":[1.134],"y":[9.91],"type":"scatter"},{"hovertemplate":"\u003cb\u003eLuca Moretti\u003c\u002fb\u003e\u003cbr\u003ePosition: GK\u003cbr\u003eACWR: 1.06\u003cbr\u003eFatigue: 7.6\u003cbr\u003eInjury Prob: \u003cb\u003e17.5%\u003c\u002fb\u003e\u003cextra\u003e\u003c\u002fextra\u003e","marker":{"color":"#10B981","line":{"color":"rgba(255,255,255,0.15)","width":1},"opacity":0.88,"size":11.15},"mode":"markers+text","showlegend":false,"text":["Luca"],"textfont":{"color":"#10B981","size":9},"textposition":"top center","x":[1.063],"y":[7.62],"type":"scatter"},{"hovertemplate":"\u003cb\u003eOumar Touré\u003c\u002fb\u003e\u003cbr\u003ePosition: CB\u003cbr\u003eACWR: 1.14\u003cbr\u003eFatigue: 7.5\u003cbr\u003eInjury Prob: \u003cb\u003e15.3%\u003c\u002fb\u003e\u003cextra\u003e\u003c\u002fextra\u003e","marker":{"color":"#10B981","line":{"color":"rgba(255,255,255,0.15)","width":1},"opacity":0.88,"size":10.754},"mode":"markers+text","showlegend":false,"text":["Oumar"],"textfont":{"color":"#10B981","size":9},"textposition":"top center","x":[1.137],"y":[7.54],"type":"scatter"},{"hovertemplate":"\u003cb\u003eYusuf Al-Rashid\u003c\u002fb\u003e\u003cbr\u003ePosition: LW\u003cbr\u003eACWR: 1.17\u003cbr\u003eFatigue: 8.3\u003cbr\u003eInjury Prob: \u003cb\u003e15.0%\u003c\u002fb\u003e\u003cextra\u003e\u003c\u002fextra\u003e","marker":{"color":"#10B981","line":{"color":"rgba(255,255,255,0.15)","width":1},"opacity":0.88,"size":10.7},"mode":"markers+text","showlegend":false,"text":["Yusuf"],"textfont":{"color":"#10B981","size":9},"textposition":"top center","x":[1.167],"y":[8.32],"type":"scatter"},{"hovertemplate":"\u003cb\u003eKarim Benali\u003c\u002fb\u003e\u003cbr\u003ePosition: RB\u003cbr\u003eACWR: 1.06\u003cbr\u003eFatigue: 8.6\u003cbr\u003eInjury Prob: \u003cb\u003e14.4%\u003c\u002fb\u003e\u003cextra\u003e\u003c\u002fextra\u003e","marker":{"color":"#10B981","line":{"color":"rgba(255,255,255,0.15)","width":1},"opacity":0.88,"size":10.592},"mode":"markers+text","showlegend":false,"text":["Karim"],"textfont":{"color":"#10B981","size":9},"textposition":"top center","x":[1.058],"y":[8.6],"type":"scatter"},{"hovertemplate":"\u003cb\u003eEmre Şahin\u003c\u002fb\u003e\u003cbr\u003ePosition: CAM\u003cbr\u003eACWR: 1.10\u003cbr\u003eFatigue: 6.8\u003cbr\u003eInjury Prob: \u003cb\u003e13.8%\u003c\u002fb\u003e\u003cextra\u003e\u003c\u002fextra\u003e","marker":{"color":"#10B981","line":{"color":"rgba(255,255,255,0.15)","width":1},"opacity":0.88,"size":10.484},"mode":"markers+text","showlegend":false,"text":["Emre"],"textfont":{"color":"#10B981","size":9},"textposition":"top center","x":[1.097],"y":[6.84],"type":"scatter"},{"hovertemplate":"\u003cb\u003eTomáš Novák\u003c\u002fb\u003e\u003cbr\u003ePosition: LB\u003cbr\u003eACWR: 1.06\u003cbr\u003eFatigue: 7.1\u003cbr\u003eInjury Prob: \u003cb\u003e12.3%\u003c\u002fb\u003e\u003cextra\u003e\u003c\u002fextra\u003e","marker":{"color":"#10B981","line":{"color":"rgba(255,255,255,0.15)","width":1},"opacity":0.88,"size":10.214},"mode":"markers+text","showlegend":false,"text":["Tomáš"],"textfont":{"color":"#10B981","size":9},"textposition":"top center","x":[1.065],"y":[7.1],"type":"scatter"},{"hovertemplate":"\u003cb\u003eMarco Pellegrini\u003c\u002fb\u003e\u003cbr\u003ePosition: LW\u003cbr\u003eACWR: 1.06\u003cbr\u003eFatigue: 9.0\u003cbr\u003eInjury Prob: \u003cb\u003e10.8%\u003c\u002fb\u003e\u003cextra\u003e\u003c\u002fextra\u003e","marker":{"color":"#10B981","line":{"color":"rgba(255,255,255,0.15)","width":1},"opacity":0.88,"size":9.944},"mode":"markers+text","showlegend":false,"text":["Marco"],"textfont":{"color":"#10B981","size":9},"textposition":"top center","x":[1.056],"y":[9.01],"type":"scatter"},{"hovertemplate":"\u003cb\u003eMateus Rodrigues\u003c\u002fb\u003e\u003cbr\u003ePosition: CDM\u003cbr\u003eACWR: 1.09\u003cbr\u003eFatigue: 8.6\u003cbr\u003eInjury Prob: \u003cb\u003e10.4%\u003c\u002fb\u003e\u003cextra\u003e\u003c\u002fextra\u003e","marker":{"color":"#10B981","line":{"color":"rgba(255,255,255,0.15)","width":1},"opacity":0.88,"size":9.872},"mode":"markers+text","showlegend":false,"text":["Mateus"],"textfont":{"color":"#10B981","size":9},"textposition":"top center","x":[1.093],"y":[8.59],"type":"scatter"},{"hovertemplate":"\u003cb\u003eAmara Diallo\u003c\u002fb\u003e\u003cbr\u003ePosition: CB\u003cbr\u003eACWR: 1.18\u003cbr\u003eFatigue: 8.3\u003cbr\u003eInjury Prob: \u003cb\u003e9.5%\u003c\u002fb\u003e\u003cextra\u003e\u003c\u002fextra\u003e","marker":{"color":"#10B981","line":{"color":"rgba(255,255,255,0.15)","width":1},"opacity":0.88,"size":9.71},"mode":"markers+text","showlegend":false,"text":["Amara"],"textfont":{"color":"#10B981","size":9},"textposition":"top center","x":[1.178],"y":[8.27],"type":"scatter"},{"hovertemplate":"\u003cb\u003eDiego Herrera\u003c\u002fb\u003e\u003cbr\u003ePosition: ST\u003cbr\u003eACWR: 1.09\u003cbr\u003eFatigue: 8.4\u003cbr\u003eInjury Prob: \u003cb\u003e9.0%\u003c\u002fb\u003e\u003cextra\u003e\u003c\u002fextra\u003e","marker":{"color":"#10B981","line":{"color":"rgba(255,255,255,0.15)","width":1},"opacity":0.88,"size":9.62},"mode":"markers+text","showlegend":false,"text":["Diego"],"textfont":{"color":"#10B981","size":9},"textposition":"top center","x":[1.09],"y":[8.41],"type":"scatter"},{"hovertemplate":"\u003cb\u003eHugo Lacroix\u003c\u002fb\u003e\u003cbr\u003ePosition: CM\u003cbr\u003eACWR: 1.13\u003cbr\u003eFatigue: 8.7\u003cbr\u003eInjury Prob: \u003cb\u003e7.0%\u003c\u002fb\u003e\u003cextra\u003e\u003c\u002fextra\u003e","marker":{"color":"#10B981","line":{"color":"rgba(255,255,255,0.15)","width":1},"opacity":0.88,"size":9.26},"mode":"markers+text","showlegend":false,"text":["Hugo"],"textfont":{"color":"#10B981","size":9},"textposition":"top center","x":[1.126],"y":[8.72],"type":"scatter"},{"hovertemplate":"\u003cb\u003eRiku Tanaka\u003c\u002fb\u003e\u003cbr\u003ePosition: CDM\u003cbr\u003eACWR: 1.10\u003cbr\u003eFatigue: 7.5\u003cbr\u003eInjury Prob: \u003cb\u003e6.3%\u003c\u002fb\u003e\u003cextra\u003e\u003c\u002fextra\u003e","marker":{"color":"#10B981","line":{"color":"rgba(255,255,255,0.15)","width":1},"opacity":0.88,"size":9.134},"mode":"markers+text","showlegend":false,"text":["Riku"],"textfont":{"color":"#10B981","size":9},"textposition":"top center","x":[1.105],"y":[7.5],"type":"scatter"},{"hovertemplate":"\u003cb\u003eRafał Kowalski\u003c\u002fb\u003e\u003cbr\u003ePosition: GK\u003cbr\u003eACWR: 1.15\u003cbr\u003eFatigue: 6.5\u003cbr\u003eInjury Prob: \u003cb\u003e4.7%\u003c\u002fb\u003e\u003cextra\u003e\u003c\u002fextra\u003e","marker":{"color":"#10B981","line":{"color":"rgba(255,255,255,0.15)","width":1},"opacity":0.88,"size":8.846},"mode":"markers+text","showlegend":false,"text":["Rafał"],"textfont":{"color":"#10B981","size":9},"textposition":"top center","x":[1.154],"y":[6.46],"type":"scatter"},{"marker":{"color":"#DC143C","size":10},"mode":"markers","name":"High Risk (≥55%)","x":[null],"y":[null],"type":"scatter"},{"marker":{"color":"#F59E0B","size":10},"mode":"markers","name":"Moderate (30–54%)","x":[null],"y":[null],"type":"scatter"},{"marker":{"color":"#10B981","size":10},"mode":"markers","name":"Safe (\u003c30%)","x":[null],"y":[null],"type":"scatter"}],                        {"template":{"data":{"histogram2dcontour":[{"type":"histogram2dcontour","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"choropleth":[{"type":"choropleth","colorbar":{"outlinewidth":0,"ticks":""}}],"histogram2d":[{"type":"histogram2d","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"heatmap":[{"type":"heatmap","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"heatmapgl":[{"type":"heatmapgl","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"contourcarpet":[{"type":"contourcarpet","colorbar":{"outlinewidth":0,"ticks":""}}],"contour":[{"type":"contour","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"surface":[{"type":"surface","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"mesh3d":[{"type":"mesh3d","colorbar":{"outlinewidth":0,"ticks":""}}],"scatter":[{"fillpattern":{"fillmode":"overlay","size":10,"solidity":0.2},"type":"scatter"}],"parcoords":[{"type":"parcoords","line":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scatterpolargl":[{"type":"scatterpolargl","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"bar":[{"error_x":{"color":"#2a3f5f"},"error_y":{"color":"#2a3f5f"},"marker":{"line":{"color":"#E5ECF6","width":0.5},"pattern":{"fillmode":"overlay","size":10,"solidity":0.2}},"type":"bar"}],"scattergeo":[{"type":"scattergeo","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scatterpolar":[{"type":"scatterpolar","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"histogram":[{"marker":{"pattern":{"fillmode":"overlay","size":10,"solidity":0.2}},"type":"histogram"}],"scattergl":[{"type":"scattergl","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scatter3d":[{"type":"scatter3d","line":{"colorbar":{"outlinewidth":0,"ticks":""}},"marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scattermapbox":[{"type":"scattermapbox","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scatterternary":[{"type":"scatterternary","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scattercarpet":[{"type":"scattercarpet","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"carpet":[{"aaxis":{"endlinecolor":"#2a3f5f","gridcolor":"white","linecolor":"white","minorgridcolor":"white","startlinecolor":"#2a3f5f"},"baxis":{"endlinecolor":"#2a3f5f","gridcolor":"white","linecolor":"white","minorgridcolor":"white","startlinecolor":"#2a3f5f"},"type":"carpet"}],"table":[{"cells":{"fill":{"color":"#EBF0F8"},"line":{"color":"white"}},"header":{"fill":{"color":"#C8D4E3"},"line":{"color":"white"}},"type":"table"}],"barpolar":[{"marker":{"line":{"color":"#E5ECF6","width":0.5},"pattern":{"fillmode":"overlay","size":10,"solidity":0.2}},"type":"barpolar"}],"pie":[{"automargin":true,"type":"pie"}]},"layout":{"autotypenumbers":"strict","colorway":["#636efa","#EF553B","#00cc96","#ab63fa","#FFA15A","#19d3f3","#FF6692","#B6E880","#FF97FF","#FECB52"],"font":{"color":"#2a3f5f"},"hovermode":"closest","hoverlabel":{"align":"left"},"paper_bgcolor":"white","plot_bgcolor":"#E5ECF6","polar":{"bgcolor":"#E5ECF6","angularaxis":{"gridcolor":"white","linecolor":"white","ticks":""},"radialaxis":{"gridcolor":"white","linecolor":"white","ticks":""}},"ternary":{"bgcolor":"#E5ECF6","aaxis":{"gridcolor":"white","linecolor":"white","ticks":""},"baxis":{"gridcolor":"white","linecolor":"white","ticks":""},"caxis":{"gridcolor":"white","linecolor":"white","ticks":""}},"coloraxis":{"colorbar":{"outlinewidth":0,"ticks":""}},"colorscale":{"sequential":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]],"sequentialminus":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]],"diverging":[[0,"#8e0152"],[0.1,"#c51b7d"],[0.2,"#de77ae"],[0.3,"#f1b6da"],[0.4,"#fde0ef"],[0.5,"#f7f7f7"],[0.6,"#e6f5d0"],[0.7,"#b8e186"],[0.8,"#7fbc41"],[0.9,"#4d9221"],[1,"#276419"]]},"xaxis":{"gridcolor":"white","linecolor":"white","ticks":"","title":{"standoff":15},"zerolinecolor":"white","automargin":true,"zerolinewidth":2},"yaxis":{"gridcolor":"white","linecolor":"white","ticks":"","title":{"standoff":15},"zerolinecolor":"white","automargin":true,"zerolinewidth":2},"scene":{"xaxis":{"backgroundcolor":"#E5ECF6","gridcolor":"white","linecolor":"white","showbackground":true,"ticks":"","zerolinecolor":"white","gridwidth":2},"yaxis":{"backgroundcolor":"#E5ECF6","gridcolor":"white","linecolor":"white","showbackground":true,"ticks":"","zerolinecolor":"white","gridwidth":2},"zaxis":{"backgroundcolor":"#E5ECF6","gridcolor":"white","linecolor":"white","showbackground":true,"ticks":"","zerolinecolor":"white","gridwidth":2}},"shapedefaults":{"line":{"color":"#2a3f5f"}},"annotationdefaults":{"arrowcolor":"#2a3f5f","arrowhead":0,"arrowwidth":1},"geo":{"bgcolor":"white","landcolor":"#E5ECF6","subunitcolor":"white","showland":true,"showlakes":true,"lakecolor":"white"},"title":{"x":0.05},"mapbox":{"style":"light"}}},"shapes":[{"fillcolor":"rgba(220,20,60,0.08)","line":{"width":0},"type":"rect","x0":1.45,"x1":1.345,"y0":7.0,"y1":10.5},{"line":{"color":"#DC143C","dash":"dot","width":1.5},"type":"line","x0":1.45,"x1":1.45,"y0":0,"y1":11},{"line":{"color":"#DC143C","dash":"dot","width":1.5},"type":"line","x0":0,"x1":1.395,"y0":7.0,"y1":7.0}],"annotations":[{"font":{"color":"#DC143C","size":10},"showarrow":false,"text":"ACWR Danger Zone","x":1.47,"xanchor":"left","y":10.8},{"font":{"color":"#DC143C","size":10},"showarrow":false,"text":"Fatigue Threshold","x":1.315,"xanchor":"right","y":7.2}],"font":{"family":"'IBM Plex Mono', monospace","color":"#E6EDF3","size":12},"margin":{"l":50,"r":30,"t":60,"b":50},"xaxis":{"gridcolor":"#21262D","zerolinecolor":"#30363D","color":"#8B949E","title":{"text":"ACWR (Acute:Chronic Workload Ratio)"},"range":[0.9540000000000001,1.395]},"yaxis":{"gridcolor":"#21262D","zerolinecolor":"#30363D","color":"#8B949E","title":{"text":"Fatigue Index (1–10)"},"range":[0,11]},"title":{"font":{"size":14,"color":"#E6EDF3"},"text":"⚠️ INJURY RISK ZONE MAP — Week 21 Squad Assessment","x":0.5,"xanchor":"center"},"legend":{"font":{"size":11},"bgcolor":"rgba(0,0,0,0)","x":0.01,"y":0.01},"paper_bgcolor":"#161B22","plot_bgcolor":"#161B22","height":480},                        {"responsive": true}                    )                };                            </script>        </div></div>
+    </div>
+    <div class="plot-card">
+      <div class="plot-card-header"><div class="plot-card-title">Highest Risk Player — Injury Probability Gauge</div></div>
+      <div class="plot-card-body"><div>                            <div id="41864623-10c4-4ce3-b4f3-52046fbc0c1e" class="plotly-graph-div" style="height:360px; width:100%;"></div>            <script type="text/javascript">                                    window.PLOTLYENV=window.PLOTLYENV || {};                                    if (document.getElementById("41864623-10c4-4ce3-b4f3-52046fbc0c1e")) {                    Plotly.newPlot(                        "41864623-10c4-4ce3-b4f3-52046fbc0c1e",                        [{"delta":{"decreasing":{"color":"#10B981"},"font":{"size":16},"increasing":{"color":"#DC143C"},"reference":30},"gauge":{"axis":{"range":[0,100],"tickcolor":"#8B949E","tickfont":{"color":"#8B949E","size":11},"tickwidth":1},"bar":{"color":"#DC143C","thickness":0.25},"bgcolor":"#21262D","bordercolor":"#30363D","borderwidth":1,"steps":[{"color":"rgba(16,185,129,0.18)","range":[0,30]},{"color":"rgba(245,158,11,0.18)","range":[30,55]},{"color":"rgba(220,20,60,0.22)","range":[55,100]}],"threshold":{"line":{"color":"#DC143C","width":3},"thickness":0.8,"value":55}},"mode":"gauge+number+delta","number":{"font":{"color":"#DC143C","size":44},"suffix":"%"},"title":{"font":{"color":"#E6EDF3","size":16},"text":"\u003cb\u003eFinn Bergström\u003c\u002fb\u003e\u003cbr\u003e\u003cspan style='font-size:13px;color:#8B949E'\u003ePosition: RW · Week 21 Injury Risk Probability\u003c\u002fspan\u003e"},"value":50.1,"type":"indicator"}],                        {"template":{"data":{"histogram2dcontour":[{"type":"histogram2dcontour","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"choropleth":[{"type":"choropleth","colorbar":{"outlinewidth":0,"ticks":""}}],"histogram2d":[{"type":"histogram2d","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"heatmap":[{"type":"heatmap","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"heatmapgl":[{"type":"heatmapgl","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"contourcarpet":[{"type":"contourcarpet","colorbar":{"outlinewidth":0,"ticks":""}}],"contour":[{"type":"contour","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"surface":[{"type":"surface","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"mesh3d":[{"type":"mesh3d","colorbar":{"outlinewidth":0,"ticks":""}}],"scatter":[{"fillpattern":{"fillmode":"overlay","size":10,"solidity":0.2},"type":"scatter"}],"parcoords":[{"type":"parcoords","line":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scatterpolargl":[{"type":"scatterpolargl","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"bar":[{"error_x":{"color":"#2a3f5f"},"error_y":{"color":"#2a3f5f"},"marker":{"line":{"color":"#E5ECF6","width":0.5},"pattern":{"fillmode":"overlay","size":10,"solidity":0.2}},"type":"bar"}],"scattergeo":[{"type":"scattergeo","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scatterpolar":[{"type":"scatterpolar","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"histogram":[{"marker":{"pattern":{"fillmode":"overlay","size":10,"solidity":0.2}},"type":"histogram"}],"scattergl":[{"type":"scattergl","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scatter3d":[{"type":"scatter3d","line":{"colorbar":{"outlinewidth":0,"ticks":""}},"marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scattermapbox":[{"type":"scattermapbox","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scatterternary":[{"type":"scatterternary","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scattercarpet":[{"type":"scattercarpet","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"carpet":[{"aaxis":{"endlinecolor":"#2a3f5f","gridcolor":"white","linecolor":"white","minorgridcolor":"white","startlinecolor":"#2a3f5f"},"baxis":{"endlinecolor":"#2a3f5f","gridcolor":"white","linecolor":"white","minorgridcolor":"white","startlinecolor":"#2a3f5f"},"type":"carpet"}],"table":[{"cells":{"fill":{"color":"#EBF0F8"},"line":{"color":"white"}},"header":{"fill":{"color":"#C8D4E3"},"line":{"color":"white"}},"type":"table"}],"barpolar":[{"marker":{"line":{"color":"#E5ECF6","width":0.5},"pattern":{"fillmode":"overlay","size":10,"solidity":0.2}},"type":"barpolar"}],"pie":[{"automargin":true,"type":"pie"}]},"layout":{"autotypenumbers":"strict","colorway":["#636efa","#EF553B","#00cc96","#ab63fa","#FFA15A","#19d3f3","#FF6692","#B6E880","#FF97FF","#FECB52"],"font":{"color":"#2a3f5f"},"hovermode":"closest","hoverlabel":{"align":"left"},"paper_bgcolor":"white","plot_bgcolor":"#E5ECF6","polar":{"bgcolor":"#E5ECF6","angularaxis":{"gridcolor":"white","linecolor":"white","ticks":""},"radialaxis":{"gridcolor":"white","linecolor":"white","ticks":""}},"ternary":{"bgcolor":"#E5ECF6","aaxis":{"gridcolor":"white","linecolor":"white","ticks":""},"baxis":{"gridcolor":"white","linecolor":"white","ticks":""},"caxis":{"gridcolor":"white","linecolor":"white","ticks":""}},"coloraxis":{"colorbar":{"outlinewidth":0,"ticks":""}},"colorscale":{"sequential":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]],"sequentialminus":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]],"diverging":[[0,"#8e0152"],[0.1,"#c51b7d"],[0.2,"#de77ae"],[0.3,"#f1b6da"],[0.4,"#fde0ef"],[0.5,"#f7f7f7"],[0.6,"#e6f5d0"],[0.7,"#b8e186"],[0.8,"#7fbc41"],[0.9,"#4d9221"],[1,"#276419"]]},"xaxis":{"gridcolor":"white","linecolor":"white","ticks":"","title":{"standoff":15},"zerolinecolor":"white","automargin":true,"zerolinewidth":2},"yaxis":{"gridcolor":"white","linecolor":"white","ticks":"","title":{"standoff":15},"zerolinecolor":"white","automargin":true,"zerolinewidth":2},"scene":{"xaxis":{"backgroundcolor":"#E5ECF6","gridcolor":"white","linecolor":"white","showbackground":true,"ticks":"","zerolinecolor":"white","gridwidth":2},"yaxis":{"backgroundcolor":"#E5ECF6","gridcolor":"white","linecolor":"white","showbackground":true,"ticks":"","zerolinecolor":"white","gridwidth":2},"zaxis":{"backgroundcolor":"#E5ECF6","gridcolor":"white","linecolor":"white","showbackground":true,"ticks":"","zerolinecolor":"white","gridwidth":2}},"shapedefaults":{"line":{"color":"#2a3f5f"}},"annotationdefaults":{"arrowcolor":"#2a3f5f","arrowhead":0,"arrowwidth":1},"geo":{"bgcolor":"white","landcolor":"#E5ECF6","subunitcolor":"white","showland":true,"showlakes":true,"lakecolor":"white"},"title":{"x":0.05},"mapbox":{"style":"light"}}},"font":{"family":"'IBM Plex Mono', monospace","color":"#E6EDF3"},"margin":{"l":40,"r":40,"t":80,"b":30},"paper_bgcolor":"#161B22","height":360},                        {"responsive": true}                    )                };                            </script>        </div></div>
+    </div>
+  </div>
+
+  <!-- FEATURE IMPORTANCE -->
+  <div class="section-label">ML Model Insights — Injury Risk Drivers</div>
+  <div class="plot-row plot-row-1">
+    <div class="plot-card">
+      <div class="plot-card-header"><div class="plot-card-title">Feature Importance — What Drives Muscle Injuries?</div></div>
+      <div class="plot-card-body"><div>                            <div id="988e2f9b-d995-42cb-946d-f84eefe382be" class="plotly-graph-div" style="height:380px; width:100%;"></div>            <script type="text/javascript">                                    window.PLOTLYENV=window.PLOTLYENV || {};                                    if (document.getElementById("988e2f9b-d995-42cb-946d-f84eefe382be")) {                    Plotly.newPlot(                        "988e2f9b-d995-42cb-946d-f84eefe382be",                        [{"hovertemplate":"\u003cb\u003e%{y}\u003c\u002fb\u003e\u003cbr\u003eImportance: %{x:.3f}\u003cextra\u003e\u003c\u002fextra\u003e","marker":{"color":["#10B981","#F59E0B","#F59E0B","#F59E0B","#F59E0B","#F59E0B"],"line":{"color":"rgba(255,255,255,0.1)","width":0.5}},"orientation":"h","text":["11.9%","15.3%","17.3%","17.3%","18.7%","19.6%"],"textfont":{"color":"#E6EDF3","size":11},"textposition":"outside","x":[0.11876335203729713,0.15276457369365903,0.17271622060653904,0.1729190677865007,0.18698293962093956,0.19585384625506458],"y":["Sprint Count","Fatigue Index","High-Speed Running (m)","Total Distance (km)","Acute:Chronic Workload Ratio","Sleep Quality Score"],"type":"bar"}],                        {"template":{"data":{"histogram2dcontour":[{"type":"histogram2dcontour","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"choropleth":[{"type":"choropleth","colorbar":{"outlinewidth":0,"ticks":""}}],"histogram2d":[{"type":"histogram2d","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"heatmap":[{"type":"heatmap","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"heatmapgl":[{"type":"heatmapgl","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"contourcarpet":[{"type":"contourcarpet","colorbar":{"outlinewidth":0,"ticks":""}}],"contour":[{"type":"contour","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"surface":[{"type":"surface","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"mesh3d":[{"type":"mesh3d","colorbar":{"outlinewidth":0,"ticks":""}}],"scatter":[{"fillpattern":{"fillmode":"overlay","size":10,"solidity":0.2},"type":"scatter"}],"parcoords":[{"type":"parcoords","line":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scatterpolargl":[{"type":"scatterpolargl","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"bar":[{"error_x":{"color":"#2a3f5f"},"error_y":{"color":"#2a3f5f"},"marker":{"line":{"color":"#E5ECF6","width":0.5},"pattern":{"fillmode":"overlay","size":10,"solidity":0.2}},"type":"bar"}],"scattergeo":[{"type":"scattergeo","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scatterpolar":[{"type":"scatterpolar","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"histogram":[{"marker":{"pattern":{"fillmode":"overlay","size":10,"solidity":0.2}},"type":"histogram"}],"scattergl":[{"type":"scattergl","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scatter3d":[{"type":"scatter3d","line":{"colorbar":{"outlinewidth":0,"ticks":""}},"marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scattermapbox":[{"type":"scattermapbox","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scatterternary":[{"type":"scatterternary","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scattercarpet":[{"type":"scattercarpet","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"carpet":[{"aaxis":{"endlinecolor":"#2a3f5f","gridcolor":"white","linecolor":"white","minorgridcolor":"white","startlinecolor":"#2a3f5f"},"baxis":{"endlinecolor":"#2a3f5f","gridcolor":"white","linecolor":"white","minorgridcolor":"white","startlinecolor":"#2a3f5f"},"type":"carpet"}],"table":[{"cells":{"fill":{"color":"#EBF0F8"},"line":{"color":"white"}},"header":{"fill":{"color":"#C8D4E3"},"line":{"color":"white"}},"type":"table"}],"barpolar":[{"marker":{"line":{"color":"#E5ECF6","width":0.5},"pattern":{"fillmode":"overlay","size":10,"solidity":0.2}},"type":"barpolar"}],"pie":[{"automargin":true,"type":"pie"}]},"layout":{"autotypenumbers":"strict","colorway":["#636efa","#EF553B","#00cc96","#ab63fa","#FFA15A","#19d3f3","#FF6692","#B6E880","#FF97FF","#FECB52"],"font":{"color":"#2a3f5f"},"hovermode":"closest","hoverlabel":{"align":"left"},"paper_bgcolor":"white","plot_bgcolor":"#E5ECF6","polar":{"bgcolor":"#E5ECF6","angularaxis":{"gridcolor":"white","linecolor":"white","ticks":""},"radialaxis":{"gridcolor":"white","linecolor":"white","ticks":""}},"ternary":{"bgcolor":"#E5ECF6","aaxis":{"gridcolor":"white","linecolor":"white","ticks":""},"baxis":{"gridcolor":"white","linecolor":"white","ticks":""},"caxis":{"gridcolor":"white","linecolor":"white","ticks":""}},"coloraxis":{"colorbar":{"outlinewidth":0,"ticks":""}},"colorscale":{"sequential":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]],"sequentialminus":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]],"diverging":[[0,"#8e0152"],[0.1,"#c51b7d"],[0.2,"#de77ae"],[0.3,"#f1b6da"],[0.4,"#fde0ef"],[0.5,"#f7f7f7"],[0.6,"#e6f5d0"],[0.7,"#b8e186"],[0.8,"#7fbc41"],[0.9,"#4d9221"],[1,"#276419"]]},"xaxis":{"gridcolor":"white","linecolor":"white","ticks":"","title":{"standoff":15},"zerolinecolor":"white","automargin":true,"zerolinewidth":2},"yaxis":{"gridcolor":"white","linecolor":"white","ticks":"","title":{"standoff":15},"zerolinecolor":"white","automargin":true,"zerolinewidth":2},"scene":{"xaxis":{"backgroundcolor":"#E5ECF6","gridcolor":"white","linecolor":"white","showbackground":true,"ticks":"","zerolinecolor":"white","gridwidth":2},"yaxis":{"backgroundcolor":"#E5ECF6","gridcolor":"white","linecolor":"white","showbackground":true,"ticks":"","zerolinecolor":"white","gridwidth":2},"zaxis":{"backgroundcolor":"#E5ECF6","gridcolor":"white","linecolor":"white","showbackground":true,"ticks":"","zerolinecolor":"white","gridwidth":2}},"shapedefaults":{"line":{"color":"#2a3f5f"}},"annotationdefaults":{"arrowcolor":"#2a3f5f","arrowhead":0,"arrowwidth":1},"geo":{"bgcolor":"white","landcolor":"#E5ECF6","subunitcolor":"white","showland":true,"showlakes":true,"lakecolor":"white"},"title":{"x":0.05},"mapbox":{"style":"light"}}},"shapes":[{"line":{"color":"#8B949E","dash":"dash","width":1},"type":"line","x0":0.16666666666666666,"x1":0.16666666666666666,"xref":"x","y0":0,"y1":1,"yref":"y domain"}],"annotations":[{"font":{"color":"#8B949E","size":10},"showarrow":false,"text":"Squad Avg","x":0.16666666666666666,"xanchor":"left","xref":"x","y":1,"yanchor":"top","yref":"y domain"}],"font":{"family":"'IBM Plex Mono', monospace","color":"#E6EDF3","size":12},"margin":{"l":50,"r":30,"t":60,"b":50},"xaxis":{"gridcolor":"#21262D","zerolinecolor":"#30363D","color":"#8B949E","title":{"text":"Relative Feature Importance"},"tickformat":".0%","range":[0,0.23110753858097619]},"yaxis":{"tickfont":{"size":11},"gridcolor":"#21262D","zerolinecolor":"#30363D","color":"#8B949E","title":{"text":""}},"title":{"font":{"size":14,"color":"#E6EDF3"},"text":"🧠 ML FEATURE IMPORTANCE — Injury Risk Drivers","x":0.5,"xanchor":"center"},"paper_bgcolor":"#161B22","plot_bgcolor":"#161B22","height":380,"bargap":0.3},                        {"responsive": true}                    )                };                            </script>        </div></div>
+    </div>
+  </div>
+
+  <!-- PLAYER RISK TABLE -->
+  <div class="section-label">Full Squad Risk Register — Week 21</div>
+  <div class="table-card">
+    <div class="table-header">
+      <div class="table-title">📋 Player-by-Player Risk Assessment</div>
+      <div class="table-count">30 players · Sorted by Risk</div>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Player</th><th>Position</th><th>ACWR</th>
+          <th>Fatigue</th><th>Injury Probability</th><th>Risk Level</th>
+        </tr>
+      </thead>
+      <tbody>
+    <tr>
+      <td class="td-name">Finn Bergström</td>
+      <td class="td-pos">RW</td>
+      <td>1.17</td>
+      <td>8.2</td>
+      <td>
+        <div class="prob-bar-wrap">
+          <div class="prob-bar" style="width:50%;background:#F59E0B"></div>
+          <span class="prob-label">50.1%</span>
+        </div>
+      </td>
+      <td><span class="badge badge-amber">🟡 MODERATE</span></td>
+    </tr>
+    <tr>
+      <td class="td-name">Andrei Constantin</td>
+      <td class="td-pos">RW</td>
+      <td>1.20</td>
+      <td>4.7</td>
+      <td>
+        <div class="prob-bar-wrap">
+          <div class="prob-bar" style="width:48%;background:#F59E0B"></div>
+          <span class="prob-label">48.5%</span>
+        </div>
+      </td>
+      <td><span class="badge badge-amber">🟡 MODERATE</span></td>
+    </tr>
+    <tr>
+      <td class="td-name">James Okafor</td>
+      <td class="td-pos">RB</td>
+      <td>1.19</td>
+      <td>7.8</td>
+      <td>
+        <div class="prob-bar-wrap">
+          <div class="prob-bar" style="width:41%;background:#F59E0B"></div>
+          <span class="prob-label">41.0%</span>
+        </div>
+      </td>
+      <td><span class="badge badge-amber">🟡 MODERATE</span></td>
+    </tr>
+    <tr>
+      <td class="td-name">Seun Abiodun</td>
+      <td class="td-pos">CAM</td>
+      <td>1.17</td>
+      <td>6.3</td>
+      <td>
+        <div class="prob-bar-wrap">
+          <div class="prob-bar" style="width:40%;background:#F59E0B"></div>
+          <span class="prob-label">40.5%</span>
+        </div>
+      </td>
+      <td><span class="badge badge-amber">🟡 MODERATE</span></td>
+    </tr>
+    <tr>
+      <td class="td-name">Søren Dalgaard</td>
+      <td class="td-pos">ST</td>
+      <td>1.16</td>
+      <td>9.4</td>
+      <td>
+        <div class="prob-bar-wrap">
+          <div class="prob-bar" style="width:34%;background:#F59E0B"></div>
+          <span class="prob-label">34.6%</span>
+        </div>
+      </td>
+      <td><span class="badge badge-amber">🟡 MODERATE</span></td>
+    </tr>
+    <tr>
+      <td class="td-name">Cristian Moldovan</td>
+      <td class="td-pos">CM</td>
+      <td>1.18</td>
+      <td>10.0</td>
+      <td>
+        <div class="prob-bar-wrap">
+          <div class="prob-bar" style="width:34%;background:#F59E0B"></div>
+          <span class="prob-label">34.2%</span>
+        </div>
+      </td>
+      <td><span class="badge badge-amber">🟡 MODERATE</span></td>
+    </tr>
+    <tr>
+      <td class="td-name">Niko Papadakis</td>
+      <td class="td-pos">CM</td>
+      <td>1.11</td>
+      <td>6.0</td>
+      <td>
+        <div class="prob-bar-wrap">
+          <div class="prob-bar" style="width:33%;background:#F59E0B"></div>
+          <span class="prob-label">33.5%</span>
+        </div>
+      </td>
+      <td><span class="badge badge-amber">🟡 MODERATE</span></td>
+    </tr>
+    <tr>
+      <td class="td-name">Liam Gallagher</td>
+      <td class="td-pos">ST</td>
+      <td>1.12</td>
+      <td>7.1</td>
+      <td>
+        <div class="prob-bar-wrap">
+          <div class="prob-bar" style="width:30%;background:#F59E0B"></div>
+          <span class="prob-label">30.1%</span>
+        </div>
+      </td>
+      <td><span class="badge badge-amber">🟡 MODERATE</span></td>
+    </tr>
+    <tr>
+      <td class="td-name">Bakar Diop</td>
+      <td class="td-pos">RW</td>
+      <td>1.09</td>
+      <td>8.8</td>
+      <td>
+        <div class="prob-bar-wrap">
+          <div class="prob-bar" style="width:29%;background:#10B981"></div>
+          <span class="prob-label">29.2%</span>
+        </div>
+      </td>
+      <td><span class="badge badge-green">🟢 SAFE</span></td>
+    </tr>
+    <tr>
+      <td class="td-name">Alexei Volkov</td>
+      <td class="td-pos">CM</td>
+      <td>1.11</td>
+      <td>5.7</td>
+      <td>
+        <div class="prob-bar-wrap">
+          <div class="prob-bar" style="width:27%;background:#10B981"></div>
+          <span class="prob-label">27.8%</span>
+        </div>
+      </td>
+      <td><span class="badge badge-green">🟢 SAFE</span></td>
+    </tr>
+    <tr>
+      <td class="td-name">Samuel Mensah</td>
+      <td class="td-pos">CB</td>
+      <td>1.05</td>
+      <td>7.1</td>
+      <td>
+        <div class="prob-bar-wrap">
+          <div class="prob-bar" style="width:26%;background:#10B981"></div>
+          <span class="prob-label">26.6%</span>
+        </div>
+      </td>
+      <td><span class="badge badge-green">🟢 SAFE</span></td>
+    </tr>
+    <tr>
+      <td class="td-name">Ivan Petrov</td>
+      <td class="td-pos">LB</td>
+      <td>1.10</td>
+      <td>6.0</td>
+      <td>
+        <div class="prob-bar-wrap">
+          <div class="prob-bar" style="width:26%;background:#10B981"></div>
+          <span class="prob-label">26.5%</span>
+        </div>
+      </td>
+      <td><span class="badge badge-green">🟢 SAFE</span></td>
+    </tr>
+    <tr>
+      <td class="td-name">Takeshi Mori</td>
+      <td class="td-pos">LW</td>
+      <td>1.13</td>
+      <td>8.0</td>
+      <td>
+        <div class="prob-bar-wrap">
+          <div class="prob-bar" style="width:26%;background:#10B981"></div>
+          <span class="prob-label">26.3%</span>
+        </div>
+      </td>
+      <td><span class="badge badge-green">🟢 SAFE</span></td>
+    </tr>
+    <tr>
+      <td class="td-name">Ján Kováč</td>
+      <td class="td-pos">CM</td>
+      <td>1.10</td>
+      <td>7.8</td>
+      <td>
+        <div class="prob-bar-wrap">
+          <div class="prob-bar" style="width:24%;background:#10B981"></div>
+          <span class="prob-label">24.3%</span>
+        </div>
+      </td>
+      <td><span class="badge badge-green">🟢 SAFE</span></td>
+    </tr>
+    <tr>
+      <td class="td-name">Carlos Vega</td>
+      <td class="td-pos">CB</td>
+      <td>1.15</td>
+      <td>9.2</td>
+      <td>
+        <div class="prob-bar-wrap">
+          <div class="prob-bar" style="width:22%;background:#10B981"></div>
+          <span class="prob-label">22.6%</span>
+        </div>
+      </td>
+      <td><span class="badge badge-green">🟢 SAFE</span></td>
+    </tr>
+    <tr>
+      <td class="td-name">Emeka Obi</td>
+      <td class="td-pos">CB</td>
+      <td>1.10</td>
+      <td>7.8</td>
+      <td>
+        <div class="prob-bar-wrap">
+          <div class="prob-bar" style="width:22%;background:#10B981"></div>
+          <span class="prob-label">22.1%</span>
+        </div>
+      </td>
+      <td><span class="badge badge-green">🟢 SAFE</span></td>
+    </tr>
+    <tr>
+      <td class="td-name">Pierre Dubois</td>
+      <td class="td-pos">CDM</td>
+      <td>1.13</td>
+      <td>9.9</td>
+      <td>
+        <div class="prob-bar-wrap">
+          <div class="prob-bar" style="width:22%;background:#10B981"></div>
+          <span class="prob-label">22.0%</span>
+        </div>
+      </td>
+      <td><span class="badge badge-green">🟢 SAFE</span></td>
+    </tr>
+    <tr>
+      <td class="td-name">Luca Moretti</td>
+      <td class="td-pos">GK</td>
+      <td>1.06</td>
+      <td>7.6</td>
+      <td>
+        <div class="prob-bar-wrap">
+          <div class="prob-bar" style="width:17%;background:#10B981"></div>
+          <span class="prob-label">17.5%</span>
+        </div>
+      </td>
+      <td><span class="badge badge-green">🟢 SAFE</span></td>
+    </tr>
+    <tr>
+      <td class="td-name">Oumar Touré</td>
+      <td class="td-pos">CB</td>
+      <td>1.14</td>
+      <td>7.5</td>
+      <td>
+        <div class="prob-bar-wrap">
+          <div class="prob-bar" style="width:15%;background:#10B981"></div>
+          <span class="prob-label">15.3%</span>
+        </div>
+      </td>
+      <td><span class="badge badge-green">🟢 SAFE</span></td>
+    </tr>
+    <tr>
+      <td class="td-name">Yusuf Al-Rashid</td>
+      <td class="td-pos">LW</td>
+      <td>1.17</td>
+      <td>8.3</td>
+      <td>
+        <div class="prob-bar-wrap">
+          <div class="prob-bar" style="width:15%;background:#10B981"></div>
+          <span class="prob-label">15.0%</span>
+        </div>
+      </td>
+      <td><span class="badge badge-green">🟢 SAFE</span></td>
+    </tr>
+    <tr>
+      <td class="td-name">Karim Benali</td>
+      <td class="td-pos">RB</td>
+      <td>1.06</td>
+      <td>8.6</td>
+      <td>
+        <div class="prob-bar-wrap">
+          <div class="prob-bar" style="width:14%;background:#10B981"></div>
+          <span class="prob-label">14.4%</span>
+        </div>
+      </td>
+      <td><span class="badge badge-green">🟢 SAFE</span></td>
+    </tr>
+    <tr>
+      <td class="td-name">Emre Şahin</td>
+      <td class="td-pos">CAM</td>
+      <td>1.10</td>
+      <td>6.8</td>
+      <td>
+        <div class="prob-bar-wrap">
+          <div class="prob-bar" style="width:13%;background:#10B981"></div>
+          <span class="prob-label">13.8%</span>
+        </div>
+      </td>
+      <td><span class="badge badge-green">🟢 SAFE</span></td>
+    </tr>
+    <tr>
+      <td class="td-name">Tomáš Novák</td>
+      <td class="td-pos">LB</td>
+      <td>1.06</td>
+      <td>7.1</td>
+      <td>
+        <div class="prob-bar-wrap">
+          <div class="prob-bar" style="width:12%;background:#10B981"></div>
+          <span class="prob-label">12.3%</span>
+        </div>
+      </td>
+      <td><span class="badge badge-green">🟢 SAFE</span></td>
+    </tr>
+    <tr>
+      <td class="td-name">Marco Pellegrini</td>
+      <td class="td-pos">LW</td>
+      <td>1.06</td>
+      <td>9.0</td>
+      <td>
+        <div class="prob-bar-wrap">
+          <div class="prob-bar" style="width:10%;background:#10B981"></div>
+          <span class="prob-label">10.8%</span>
+        </div>
+      </td>
+      <td><span class="badge badge-green">🟢 SAFE</span></td>
+    </tr>
+    <tr>
+      <td class="td-name">Mateus Rodrigues</td>
+      <td class="td-pos">CDM</td>
+      <td>1.09</td>
+      <td>8.6</td>
+      <td>
+        <div class="prob-bar-wrap">
+          <div class="prob-bar" style="width:10%;background:#10B981"></div>
+          <span class="prob-label">10.4%</span>
+        </div>
+      </td>
+      <td><span class="badge badge-green">🟢 SAFE</span></td>
+    </tr>
+    <tr>
+      <td class="td-name">Amara Diallo</td>
+      <td class="td-pos">CB</td>
+      <td>1.18</td>
+      <td>8.3</td>
+      <td>
+        <div class="prob-bar-wrap">
+          <div class="prob-bar" style="width:9%;background:#10B981"></div>
+          <span class="prob-label">9.5%</span>
+        </div>
+      </td>
+      <td><span class="badge badge-green">🟢 SAFE</span></td>
+    </tr>
+    <tr>
+      <td class="td-name">Diego Herrera</td>
+      <td class="td-pos">ST</td>
+      <td>1.09</td>
+      <td>8.4</td>
+      <td>
+        <div class="prob-bar-wrap">
+          <div class="prob-bar" style="width:9%;background:#10B981"></div>
+          <span class="prob-label">9.0%</span>
+        </div>
+      </td>
+      <td><span class="badge badge-green">🟢 SAFE</span></td>
+    </tr>
+    <tr>
+      <td class="td-name">Hugo Lacroix</td>
+      <td class="td-pos">CM</td>
+      <td>1.13</td>
+      <td>8.7</td>
+      <td>
+        <div class="prob-bar-wrap">
+          <div class="prob-bar" style="width:7%;background:#10B981"></div>
+          <span class="prob-label">7.0%</span>
+        </div>
+      </td>
+      <td><span class="badge badge-green">🟢 SAFE</span></td>
+    </tr>
+    <tr>
+      <td class="td-name">Riku Tanaka</td>
+      <td class="td-pos">CDM</td>
+      <td>1.10</td>
+      <td>7.5</td>
+      <td>
+        <div class="prob-bar-wrap">
+          <div class="prob-bar" style="width:6%;background:#10B981"></div>
+          <span class="prob-label">6.3%</span>
+        </div>
+      </td>
+      <td><span class="badge badge-green">🟢 SAFE</span></td>
+    </tr>
+    <tr>
+      <td class="td-name">Rafał Kowalski</td>
+      <td class="td-pos">GK</td>
+      <td>1.15</td>
+      <td>6.5</td>
+      <td>
+        <div class="prob-bar-wrap">
+          <div class="prob-bar" style="width:4%;background:#10B981"></div>
+          <span class="prob-label">4.7%</span>
+        </div>
+      </td>
+      <td><span class="badge badge-green">🟢 SAFE</span></td>
+    </tr></tbody>
+    </table>
+  </div>
+
+</main>
+
+<!-- ══ FOOTER ══ -->
+<footer class="footer">
+  <div><span class="footer-dot"></span>Football Injury Prediction Engine · Sports Science &amp; Medical Analytics</div>
+  <div>Model: RandomForestClassifier · Features: GPS + Biometric + ACWR · Week 21 Forecast</div>
+</footer>
+
+</body>
+</html>
